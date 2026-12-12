@@ -1,0 +1,60 @@
+image "Assembly-CSharp" {
+    class TutorialUIManager {
+        static TutorialUIManager instance from "<Instance>k__BackingField";
+        i32 tutorialStage;
+    }
+
+    class TutorialSingleton from "TutorialUIManager" {
+        static address instance from "<Instance>k__BackingField";
+    }
+
+    class GameOverUIManager {
+        static GameOverUIManager? instance from "<Instance>k__BackingField";
+        bool canKeepPlaying;
+    }
+}
+
+struct TutorialState {
+    instanceAddress: address,
+    stage: i32,
+}
+
+fn readTutorial() -> TutorialState! {
+    // Read the same singleton as an address for identity and as a managed reference for its stage.
+    let instanceAddress = TutorialSingleton.instance?
+    let stage = TutorialUIManager.instance?.tutorialStage?
+
+    if instanceAddress == 0 || instanceAddress != TutorialSingleton.instance? {
+        throw "Tutorial manager changed during the read"
+    }
+
+    return TutorialState {
+        instanceAddress,
+        stage,
+    }
+}
+
+state Unity ["Probably Stolen.exe"] {
+    tutorial: TutorialState? = readTutorial().discardError();
+    buyoutEnding: bool = match GameOverUIManager.instance? {
+        Some(manager) => manager.canKeepPlaying?,
+        None => false,
+    };
+}
+
+start {
+    let previous = old.tutorial else return false
+    let next = current.tutorial else return false
+
+    // 110 = controls overlay is up
+    // Close overlay does 100 -> 0
+    // 0 = the game is prompting to open the shop shutter
+    return next.instanceAddress == previous.instanceAddress
+        && previous.stage == 110
+        && next.stage == 0
+}
+
+split {
+    // DisplayUI sets canKeepPlaying as the cash or mortgage buyout ending begins.
+    return current.buyoutEnding && !old.buyoutEnding
+}
