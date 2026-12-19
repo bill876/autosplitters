@@ -1,0 +1,45 @@
+name: Build Probably Stolen
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'Probably Stolen/*.split'
+      - '.github/workflows/probably-stolen.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SPLITC_REV: 44bb4920db39650a597f56414341760996be3cb6
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        id: compiler
+        with:
+          path: ~/.cargo/bin/splitc
+          key: splitc-${{ runner.os }}-${{ runner.arch }}-${{ env.SPLITC_REV }}
+
+      - name: Install splitc with the Mono class lookup fix
+        if: steps.compiler.outputs.cache-hit != 'true'
+        run: |
+          cargo +stable install --git https://github.com/bill876/SplitScript.git \
+            --rev "$SPLITC_REV" --locked --bin splitc splitscript
+
+      - name: Compile Probably Stolen
+        working-directory: Probably Stolen
+        run: |
+          splitc --version
+          splitc ProbablyStolen.split --profile release -o "$RUNNER_TEMP/ProbablyStolen.wasm"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProbablyStolen
+          path: ${{ runner.temp }}/ProbablyStolen.wasm
+          if-no-files-found: error
